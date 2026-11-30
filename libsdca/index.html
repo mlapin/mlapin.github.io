@@ -25,13 +25,6 @@
       line-height: 1.45; margin: 8px 0 14px;
     }
     code { font-size: 0.92em; }
-    /* Python tokens in the colors of the report's code listings */
-    pre.code-listing code { font-size: inherit; }
-    pre.code-listing :is(.c, .c1, .cm, .ch, .cs, .cp) { color: #737982; }
-    pre.code-listing :is(.k, .kn, .kd, .kr, .kc, .kt, .ow) { color: #1a5fb4; }
-    pre.code-listing :is(.s, .s1, .s2, .sa, .sb, .sc, .sd, .se, .sh, .si, .sx) { color: #2b7550; }
-    pre.code-listing :is(.m, .mi, .mf, .mh, .mo, .mb, .il) { color: #9a5a12; }
-    pre.code-listing :is(.nf, .nc, .nd, .nb, .fm) { color: #7a3e9d; }
     /* The panels of Figure 1 of the report, interactive, each within the text column */
     figure.teaser { margin: 26px 0 30px; }
     figure.teaser figcaption { margin-top: 12px; }
@@ -67,29 +60,31 @@
     </p>
 
     <span id="install"></span>
-    <h2 id="quickstart">Try cross-entropy on a confident prediction</h2>
-    <p>Class 0 leads by 20. Its cross-entropy gradient is about &minus;2.061 &times; 10<sup>&minus;9</sup>,
-      small enough that subtracting 1 from its rounded fp32 probability gives zero.
-      Run the two losses on CPU in fp32:</p>
+    <h2 id="quickstart">Install</h2>
 <pre>pip install 'libsdca[torch]'</pre>
-<pre class="code-listing"><code class="language-python"><span class="kn">import</span><span class="w"> </span><span class="nn">torch</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">libsdca.torch</span><span class="w"> </span><span class="kn">import</span> <span class="n">CrossEntropyLoss</span>
+    <p>The first call compiles the CPU kernels and caches them, which can take several minutes.
+      The current release is <a href="https://github.com/mlapin/libsdca/releases/tag/v0.4.1">version 0.4.1</a>
+      of November 30, 2026, under the MIT license.</p>
 
-<span class="n">target</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">tensor</span><span class="p">([</span><span class="mi">0</span><span class="p">])</span>
-<span class="n">losses</span> <span class="o">=</span> <span class="p">{</span><span class="s2">&quot;PyTorch&quot;</span><span class="p">:</span> <span class="n">torch</span><span class="o">.</span><span class="n">nn</span><span class="o">.</span><span class="n">CrossEntropyLoss</span><span class="p">(),</span> <span class="s2">&quot;libsdca&quot;</span><span class="p">:</span> <span class="n">CrossEntropyLoss</span><span class="p">()}</span>
-<span class="k">for</span> <span class="n">name</span><span class="p">,</span> <span class="n">loss</span> <span class="ow">in</span> <span class="n">losses</span><span class="o">.</span><span class="n">items</span><span class="p">():</span>
-    <span class="n">logits</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">tensor</span><span class="p">([[</span><span class="mf">0.</span><span class="p">,</span> <span class="o">-</span><span class="mf">20.</span><span class="p">]],</span> <span class="n">dtype</span><span class="o">=</span><span class="n">torch</span><span class="o">.</span><span class="n">float32</span><span class="p">,</span> <span class="n">requires_grad</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
-    <span class="n">loss</span><span class="p">(</span><span class="n">logits</span><span class="p">,</span> <span class="n">target</span><span class="p">)</span><span class="o">.</span><span class="n">backward</span><span class="p">()</span>
-    <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">&quot;</span><span class="si">{</span><span class="n">name</span><span class="si">}</span><span class="s2">: </span><span class="si">{</span><span class="n">logits</span><span class="o">.</span><span class="n">grad</span><span class="p">[</span><span class="mi">0</span><span class="p">,</span><span class="w"> </span><span class="mi">0</span><span class="p">]</span><span class="o">.</span><span class="n">item</span><span class="p">()</span><span class="si">:</span><span class="s2">.4g</span><span class="si">}</span><span class="s2">&quot;</span><span class="p">)</span></code></pre>
-<pre class="code-listing">PyTorch: 0           <span class="c1"># lost: the float32 probability rounds to 1, so p - 1 = 0</span>
-libsdca: -2.061e-09  <span class="c1"># correct</span></pre>
-    <p>libsdca computes the target gradient from the competing class, preserving the small update.
-      <a href="https://colab.research.google.com/github/mlapin/libsdca/blob/master/examples/python/torch_ce_target_gradient.ipynb">Explore the margin in Google Colab</a>,
-      <a href="https://github.com/mlapin/libsdca/blob/master/examples/python/torch_ce_target_gradient.py">run the example as a script</a>, or
-      <a href="/libsdca/report/#table-C-4">see where the gradient first rounds to zero across formats and class counts</a>.</p>
-    <p>The first call compiles the CPU kernels against the installed PyTorch and caches them. This takes
-      under a minute on macOS arm64 and several minutes with GCC on x86-64.</p>
+    <h2 id="facts">At a glance</h2>
+    <ul class="takeaways">
+      <li><strong>Losses.</strong> Cross-entropy and hinge losses for multiclass, top-<i>k</i>, and multilabel
+        classification, knowledge distillation, and proximal losses. PyTorch and JAX share fused CUDA and CPU
+        kernels. For cross-entropy, fusion avoids materializing the array of class probabilities. Logits can be
+        fp16, bf16, fp32, or fp64.</li>
+      <li><strong>Accuracy.</strong> Losses and gradients are checked against
+        <a href="/libsdca/report/#verification">high-precision references</a>, and the
+        <a href="https://github.com/mlapin/libsdca/blob/master/docs/notes/limits.md">known limits</a> are documented.
+        On confident predictions, cross-entropy avoids softmax collapse and keeps gradients down to the subnormal
+        range. Distillation gradients are exactly zero at equal student and teacher logits.</li>
+      <li><strong>Solver.</strong> The SDCA solver trains linear and kernel models. It reports a fit as
+        <code>solved</code> only when the duality gap confirms the requested tolerance.</li>
+      <li><strong>Interfaces.</strong> PyTorch modules and functions with <code>torch.compile</code> support,
+        JAX functions for <code>jit</code>, <code>grad</code>, and <code>vmap</code>, NumPy, a scikit-learn
+        estimator, Rust, header-only C++11, and C.</li>
+    </ul>
 
+    <h2 id="speed">Speed on a GPU</h2>
     <p>
       The two figures below show the speed of libsdca 0.4 in training on a GPU against the compiled losses of
       PyTorch and JAX. They are interactive and come from the <a href="/libsdca/report/#figure-1">technical
@@ -118,28 +113,6 @@ libsdca: -2.061e-09  <span class="c1"># correct</span></pre>
       </figcaption>
     </figure>
 
-    <h2 id="facts">At a glance</h2>
-    <ul class="takeaways">
-      <li><strong>Losses.</strong> Cross-entropy with the options of <code>torch.nn.CrossEntropyLoss</code>, the
-        multiclass hinge, top-<i>k</i> cross-entropy and top-<i>k</i> hinges, multilabel cross-entropy and hinge,
-        knowledge distillation, and proximal losses.</li>
-      <li><strong>Accuracy.</strong> Losses and gradients are checked against high-precision references
-        (<a href="/libsdca/report/#verification">technical report</a>), and the remaining limits are documented
-        (<a href="https://github.com/mlapin/libsdca/blob/master/docs/notes/limits.md">known limits</a>).
-        On confident predictions, cross-entropy avoids softmax collapse and keeps gradient entries down to the
-        subnormal range of the output format. Distillation gradients are exactly zero at equal student and
-        teacher logits.</li>
-      <li><strong>Loss layers.</strong> PyTorch and JAX share fused CUDA and CPU kernels. For cross-entropy, fusion
-        avoids materializing the full array of class probabilities.</li>
-      <li><strong>Solver.</strong> The SDCA solver trains linear and kernel models. It reports a fit as
-        <code>solved</code> only when the duality gap confirms the requested tolerance.</li>
-      <li><strong>Interfaces.</strong> PyTorch modules and functions with <code>torch.compile</code> support,
-        JAX functions for <code>jit</code>, <code>grad</code>, and <code>vmap</code>, NumPy, a scikit-learn
-        estimator, Rust, header-only C++11, and C.</li>
-      <li><strong>Formats.</strong> Logits in fp16, bf16, fp32, and fp64.</li>
-      <li><strong>Release and license.</strong> <a href="https://github.com/mlapin/libsdca/releases/tag/v0.4.1">Version 0.4.1</a>, November 30, 2026, MIT license.</li>
-    </ul>
-
     <h2 id="results">What the report covers</h2>
     <p>
       The <a href="/libsdca/report/">technical report</a> gives the definitions, numerical methods, kernel
@@ -161,15 +134,15 @@ libsdca: -2.061e-09  <span class="c1"># correct</span></pre>
     <h2>More examples</h2>
     <ul class="takeaways">
       <li><a href="https://github.com/mlapin/libsdca#colab-notebooks">Colab notebooks that run on a CPU</a>:
-        six losses on MNIST, multilabel classification, distillation, a language-model head without the logits,
-        loss scaling in fp16, and grokking on addition modulo 31.</li>
+        the gradient of a confident prediction, six losses on MNIST, multilabel classification, distillation,
+        a language-model head without the logits, loss scaling in fp16, and grokking on addition modulo 31.</li>
       <li><a href="https://github.com/mlapin/libsdca/blob/master/docs/torch/gradient-checks.md">Check the gradients of your own loss</a>:
         <code>check_cross_entropy_gradient</code> compares the gradient of your cross-entropy on a batch of your
         logits with an accurate reference and counts the entries that the loss rounds to zero, and
         <code>check_loss</code> tests the properties that the gradient of any loss must have.</li>
-      <li><a href="https://github.com/mlapin/libsdca/blob/master/examples/python/README.md">CPU and GPU examples for MNIST, distillation, JAX and scikit-learn</a>.</li>
       <li><a href="https://github.com/mlapin/libsdca/blob/master/examples/python/torch_drop_in_cross_entropy.py">Train a PyTorch network and switch to a top-<i>k</i> loss</a>.</li>
-      <li><a href="https://github.com/mlapin/libsdca/blob/master/examples/python/numpy_fit.py">Fit a linear classifier with the NumPy SDCA solver</a>.</li>
+      <li><a href="https://github.com/mlapin/libsdca/blob/master/examples/python/README.md">CPU and GPU examples</a>
+        for MNIST, distillation, JAX, scikit-learn, and the NumPy SDCA solver.</li>
       <li><a href="https://github.com/mlapin/libsdca#other-interfaces">Installation and guides for JAX, scikit-learn, Rust, C++, and C</a>.</li>
     </ul>
 
@@ -178,13 +151,14 @@ libsdca: -2.061e-09  <span class="c1"># correct</span></pre>
       <li><a href="https://github.com/mlapin/libsdca">GitHub repository</a>: source and
         <a href="https://github.com/mlapin/libsdca/blob/master/docs/README.md">documentation</a>, with a guide
         for each interface.</li>
-      <li>Packages: <a href="https://pypi.org/project/libsdca/">PyPI</a> and
-        <a href="https://crates.io/crates/libsdca">crates.io</a>.</li>
-      <li>Papers on the top-<i>k</i> losses: <a href="https://arxiv.org/abs/1511.06683">NeurIPS 2015</a>,
-        <a href="https://arxiv.org/abs/1512.00486">CVPR 2016</a>, and
-        <a href="https://arxiv.org/abs/1612.03663">TPAMI 2018</a>.</li>
-      <li>Interactive demos: <a href="/topk/demo.html">how top-<i>k</i> losses train a linear model</a> and
-        <a href="/topk/simplex.html">the projection onto the top-<i>k</i> simplex</a>.</li>
+      <li>Packages: <a href="https://pypi.org/project/libsdca/">PyPI</a> for Python, and
+        <a href="https://crates.io/crates/libsdca">crates.io</a> for Rust.</li>
+      <li>Papers on the top-<i>k</i> losses: <a href="https://arxiv.org/abs/1511.06683">Top-<i>k</i> Multiclass SVM</a>
+        (NeurIPS 2015), <a href="https://arxiv.org/abs/1512.00486">Loss Functions for Top-<i>k</i> Error: Analysis
+        and Insights</a> (CVPR 2016), and <a href="https://arxiv.org/abs/1612.03663">Analysis and Optimization of Loss Functions
+        for Multiclass, Top-<i>k</i>, and Multilabel Classification</a> (TPAMI 2018).</li>
+      <li>Interactive demos: <a href="/topk/demo.html">how top-<i>k</i> losses train a linear model</a>, and
+        a second demo of <a href="/topk/simplex.html">the projection onto the top-<i>k</i> simplex</a>.</li>
     </ul>
 
     <h2 id="cite">Cite</h2>
