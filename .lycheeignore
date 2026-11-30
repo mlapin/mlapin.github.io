@@ -14,6 +14,9 @@
 # Google Scholar: rate-limits CI runners (intermittent 403/429)
 ^https://scholar\.google\.com/
 
+# Semantic Scholar: answers automated requests with a 202 challenge
+^https://www\.semanticscholar\.org/
+
 # Publisher DOIs that return 403 to CI runners (Oxford Academic, Wiley, SIAM, now publishers)
 ^https://doi\.org/10\.1093/
 ^https://doi\.org/10\.1111/
