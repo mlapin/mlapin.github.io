@@ -66,6 +66,30 @@
       libsdca is also the reference implementation of the top-<i>k</i> SVM and top-<i>k</i> entropy losses.
     </p>
 
+    <span id="install"></span>
+    <h2 id="quickstart">Try cross-entropy on a confident prediction</h2>
+    <p>Class 0 leads by 20. Its cross-entropy gradient is about &minus;2.061 &times; 10<sup>&minus;9</sup>,
+      small enough that subtracting 1 from its rounded fp32 probability gives zero.
+      Run the two losses on CPU in fp32:</p>
+<pre>pip install 'libsdca[torch]'</pre>
+<pre class="code-listing"><code class="language-python"><span class="kn">import</span><span class="w"> </span><span class="nn">torch</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">libsdca.torch</span><span class="w"> </span><span class="kn">import</span> <span class="n">CrossEntropyLoss</span>
+
+<span class="n">target</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">tensor</span><span class="p">([</span><span class="mi">0</span><span class="p">])</span>
+<span class="n">losses</span> <span class="o">=</span> <span class="p">{</span><span class="s2">&quot;PyTorch&quot;</span><span class="p">:</span> <span class="n">torch</span><span class="o">.</span><span class="n">nn</span><span class="o">.</span><span class="n">CrossEntropyLoss</span><span class="p">(),</span> <span class="s2">&quot;libsdca&quot;</span><span class="p">:</span> <span class="n">CrossEntropyLoss</span><span class="p">()}</span>
+<span class="k">for</span> <span class="n">name</span><span class="p">,</span> <span class="n">loss</span> <span class="ow">in</span> <span class="n">losses</span><span class="o">.</span><span class="n">items</span><span class="p">():</span>
+    <span class="n">logits</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">tensor</span><span class="p">([[</span><span class="mf">0.</span><span class="p">,</span> <span class="o">-</span><span class="mf">20.</span><span class="p">]],</span> <span class="n">dtype</span><span class="o">=</span><span class="n">torch</span><span class="o">.</span><span class="n">float32</span><span class="p">,</span> <span class="n">requires_grad</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+    <span class="n">loss</span><span class="p">(</span><span class="n">logits</span><span class="p">,</span> <span class="n">target</span><span class="p">)</span><span class="o">.</span><span class="n">backward</span><span class="p">()</span>
+    <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">&quot;</span><span class="si">{</span><span class="n">name</span><span class="si">}</span><span class="s2">: </span><span class="si">{</span><span class="n">logits</span><span class="o">.</span><span class="n">grad</span><span class="p">[</span><span class="mi">0</span><span class="p">,</span><span class="w"> </span><span class="mi">0</span><span class="p">]</span><span class="o">.</span><span class="n">item</span><span class="p">()</span><span class="si">:</span><span class="s2">.4g</span><span class="si">}</span><span class="s2">&quot;</span><span class="p">)</span></code></pre>
+<pre class="code-listing">PyTorch: 0           <span class="c1"># lost: the float32 probability rounds to 1, so p - 1 = 0</span>
+libsdca: -2.061e-09  <span class="c1"># correct</span></pre>
+    <p>libsdca computes the target gradient from the competing class, preserving the small update.
+      <a href="https://colab.research.google.com/github/mlapin/libsdca/blob/master/examples/python/torch_ce_target_gradient.ipynb">Explore the margin in Google Colab</a>,
+      <a href="https://github.com/mlapin/libsdca/blob/master/examples/python/torch_ce_target_gradient.py">run the example as a script</a>, or
+      <a href="/libsdca/report/#table-C-4">see where the gradient first rounds to zero across formats and class counts</a>.</p>
+    <p>The first call compiles the CPU kernels against the installed PyTorch and caches them. This takes
+      under a minute on macOS arm64 and several minutes with GCC on x86-64.</p>
+
     <p>
       The two figures below show the speed of libsdca 0.4 in training on a GPU against the compiled losses of
       PyTorch and JAX. They are interactive and come from the <a href="/libsdca/report/#figure-1">technical
@@ -74,12 +98,12 @@
 
     <figure class="teaser libsdca-figure">
       <div class="chart-mount" id="chart-teaser-a">
-        <noscript><img src="../images/libsdca-figure1a.png" alt="Time per logit of cross-entropy against the number of logits for libsdca and torch.compile. libsdca is faster on small inputs and reaches the memory-bandwidth limit on large ones."></noscript>
+        <noscript><img src="../images/libsdca-figure1a.png" alt="Time per logit of cross-entropy against the number of logits for libsdca and torch.compile. A100 forward and backward timings with CUDA graphs disabled for compiled PyTorch."></noscript>
       </div>
       <figcaption>
-        <strong>Fast at every input size.</strong> The time per logit of cross-entropy falls with the size of
-        the input until it reaches the memory-bandwidth limit, the time to read the logits twice and write the
-        gradient once. On small inputs, libsdca is about twice as fast as compiled PyTorch.
+        <strong>Cross-entropy across input sizes.</strong> On an NVIDIA A100, a forward and backward call
+        on about a million logits takes roughly half the time of compiled PyTorch with CUDA graphs disabled.
+        On large inputs with aligned rows, both reach the memory-bandwidth limit (dashed line).
       </figcaption>
     </figure>
 
@@ -88,7 +112,7 @@
         <noscript><img src="../images/libsdca-figure1b.png" alt="Time per logit of every libsdca loss and of its compiled baseline on 4096 by 32,000 logits in training on a GPU. libsdca is faster than most built-in losses and than every composition of tensor operations."></noscript>
       </div>
       <figcaption>
-        <strong>Fast on every loss.</strong> Each row is one loss on 4096 &times; 32,000 logits, with the time
+        <strong>Losses on 4096 &times; 32,000 logits.</strong> Each row shows one loss on the A100, with the time
         per logit of libsdca and of its compiled baseline: a built-in loss of PyTorch or JAX (dot) or, where
         there is none, a composition of tensor operations (ring). Hover a point for its times and speedup.
       </figcaption>
@@ -99,14 +123,21 @@
       <li><strong>Losses.</strong> Cross-entropy with the options of <code>torch.nn.CrossEntropyLoss</code>, the
         multiclass hinge, top-<i>k</i> cross-entropy and top-<i>k</i> hinges, multilabel cross-entropy and hinge,
         knowledge distillation, and proximal losses.</li>
-      <li><strong>Loss layers.</strong> Each loss is one fused kernel for CUDA and for the CPU. It reads the logits
-        and writes the loss and its gradient without intermediate arrays. PyTorch and JAX share the same
-        kernels.</li>
+      <li><strong>Accuracy.</strong> Losses and gradients are checked against high-precision references
+        (<a href="/libsdca/report/#verification">technical report</a>), and the remaining limits are documented
+        (<a href="https://github.com/mlapin/libsdca/blob/master/docs/notes/limits.md">known limits</a>).
+        On confident predictions, cross-entropy avoids softmax collapse and keeps gradient entries down to the
+        subnormal range of the output format. Distillation gradients are exactly zero at equal student and
+        teacher logits.</li>
+      <li><strong>Loss layers.</strong> PyTorch and JAX share fused CUDA and CPU kernels. For cross-entropy, fusion
+        avoids materializing the full array of class probabilities.</li>
       <li><strong>Solver.</strong> The SDCA solver trains linear and kernel models. It reports a fit as
         <code>solved</code> only when the duality gap confirms the requested tolerance.</li>
-      <li><strong>Interfaces.</strong> PyTorch, JAX, NumPy, scikit-learn, Rust, C++11, and C.</li>
+      <li><strong>Interfaces.</strong> PyTorch modules and functions with <code>torch.compile</code> support,
+        JAX functions for <code>jit</code>, <code>grad</code>, and <code>vmap</code>, NumPy, a scikit-learn
+        estimator, Rust, header-only C++11, and C.</li>
       <li><strong>Formats.</strong> Logits in fp16, bf16, fp32, and fp64.</li>
-      <li><strong>Release and license.</strong> Version 0.4, November 27, 2026, MIT license.</li>
+      <li><strong>Release and license.</strong> <a href="https://github.com/mlapin/libsdca/releases/tag/v0.4.1">Version 0.4.1</a>, November 30, 2026, MIT license.</li>
     </ul>
 
     <h2 id="results">What the report covers</h2>
@@ -115,40 +146,38 @@
       design, benchmarks, and limitations.
     </p>
     <ul class="takeaways">
-      <li><strong>Numerical accuracy.</strong> Standard cross-entropy rounds the gradients of confident
-        predictions to zero. libsdca keeps them correct at 4&ndash;8 times larger margins, and the report tests
-        every loss against 100-digit references (<a href="/libsdca/report/#numerics">Section 2</a>).</li>
-      <li><strong>Runtime and memory.</strong> The loss layers are benchmarked on a GPU and on a CPU against eager
-        PyTorch, <code>torch.compile</code>, <code>jax.jit</code>, and Liger-Kernel, and libsdca is faster in
-        most comparisons. The SDCA solver fits multiclass SVMs up to 20 times faster than LIBLINEAR
-        (<a href="/libsdca/report/#performance">Section 3</a>).</li>
-      <li><strong>Training.</strong> Accurate losses remove the loss spikes of standard cross-entropy at high
-        confidence and the drift of standard distillation, and a multiclass hinge groks modular arithmetic at
-        margins near one (<a href="/libsdca/report/#experiments">Section 4</a>).</li>
+      <li><strong>Loss timing.</strong> On an A100, against the compiled losses of PyTorch and JAX, <span data-report-claim>libsdca is faster in 199 of 260 GPU speed comparisons and slower in 20</span>.
+        The <a href="/libsdca/report/#benchmarks">timing results</a> show the speedups by loss and input size, and the <a href="/libsdca/report/#limitations">limitations</a> give the lowest speedup.</li>
+      <li><strong>Numerical accuracy.</strong> <span data-report-claim>With 1000 classes in fp32, the target gradient first rounds to zero at margin 22.85 in PyTorch and at 110.88 in libsdca</span>.
+        See the <a href="/libsdca/report/#table-C-4">cross-entropy margin sweeps</a> for the other formats.</li>
+      <li><strong>SDCA solver.</strong> <span data-report-claim>Across eight synthetic multiclass SVMs, direct SDCA fits are 2.29 to 5.64 times faster than LIBLINEAR at the same target accuracy.</span>
+        The <a href="/libsdca/report/#stopping">solver comparison</a> also measures the cost of constructing and reusing the Gram matrix.</li>
+      <li><strong>Training.</strong> On addition modulo 31 with weight decay, the <span data-report-claim>smooth multiclass hinge reaches 99.9–100% mean test accuracy at a final margin near 1.2</span> across three settings of AdamW’s epsilon.
+        <a href="/libsdca/report/#table-3">Table 3</a> gives the corresponding cross-entropy results.</li>
       <li><strong>Appendices.</strong> The derivation of every loss in one form, the numerical problems and their
         fixes with the known limits, the benchmark protocol and results, and the full training experiments.</li>
     </ul>
 
-    <span id="install"></span>
-    <h2 id="quickstart">Quick start</h2>
-<pre>pip install 'libsdca[sklearn,torch,jax]'    # wheels for Linux x86-64, macOS arm64
-cargo add libsdca                           # Rust crate</pre>
-<pre class="code-listing"><code class="language-python"><span class="kn">import</span><span class="w"> </span><span class="nn">torch</span><span class="o">,</span><span class="w"> </span><span class="nn">libsdca</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">libsdca.torch</span><span class="w"> </span><span class="kn">import</span> <span class="n">CrossEntropyLoss</span><span class="p">,</span> <span class="n">TopKCrossEntropyLoss</span>
-
-<span class="n">criterion</span> <span class="o">=</span> <span class="n">CrossEntropyLoss</span><span class="p">()</span>              <span class="c1"># drop-in for nn.CrossEntropyLoss</span>
-<span class="n">loss</span> <span class="o">=</span> <span class="n">criterion</span><span class="p">(</span><span class="n">net</span><span class="p">(</span><span class="n">x</span><span class="p">),</span> <span class="n">y</span><span class="p">)</span>
-<span class="n">loss</span><span class="o">.</span><span class="n">backward</span><span class="p">()</span>
-
-<span class="n">top5</span> <span class="o">=</span> <span class="n">TopKCrossEntropyLoss</span><span class="p">(</span><span class="n">k</span><span class="o">=</span><span class="mi">5</span><span class="p">)</span>            <span class="c1"># or TopKHingeLoss(k=5, gamma=1.0)</span>
-
-<span class="c1"># SDCA solver: stops at a relative duality gap of 1e-4</span>
-<span class="n">model</span> <span class="o">=</span> <span class="n">libsdca</span><span class="o">.</span><span class="n">fit</span><span class="p">(</span><span class="n">X</span><span class="p">,</span> <span class="n">y</span><span class="p">,</span> <span class="n">libsdca</span><span class="o">.</span><span class="n">MulticlassHinge</span><span class="p">(),</span> <span class="n">tol</span><span class="o">=</span><span class="mf">1e-4</span><span class="p">)</span></code></pre>
+    <h2>More examples</h2>
+    <ul class="takeaways">
+      <li><a href="https://github.com/mlapin/libsdca#colab-notebooks">Colab notebooks that run on a CPU</a>:
+        six losses on MNIST, multilabel classification, distillation, a language-model head without the logits,
+        loss scaling in fp16, and grokking on addition modulo 31.</li>
+      <li><a href="https://github.com/mlapin/libsdca/blob/master/docs/torch/gradient-checks.md">Check the gradients of your own loss</a>:
+        <code>check_cross_entropy_gradient</code> compares the gradient of your cross-entropy on a batch of your
+        logits with an accurate reference and counts the entries that the loss rounds to zero, and
+        <code>check_loss</code> tests the properties that the gradient of any loss must have.</li>
+      <li><a href="https://github.com/mlapin/libsdca/blob/master/examples/python/README.md">CPU and GPU examples for MNIST, distillation, JAX and scikit-learn</a>.</li>
+      <li><a href="https://github.com/mlapin/libsdca/blob/master/examples/python/torch_drop_in_cross_entropy.py">Train a PyTorch network and switch to a top-<i>k</i> loss</a>.</li>
+      <li><a href="https://github.com/mlapin/libsdca/blob/master/examples/python/numpy_fit.py">Fit a linear classifier with the NumPy SDCA solver</a>.</li>
+      <li><a href="https://github.com/mlapin/libsdca#other-interfaces">Installation and guides for JAX, scikit-learn, Rust, C++, and C</a>.</li>
+    </ul>
 
     <h2 id="references">References</h2>
     <ul class="takeaways">
-      <li><a href="https://github.com/mlapin/libsdca">GitHub repository</a>: source and documentation, starting
-        with the <a href="https://github.com/mlapin/libsdca/blob/master/docs/API.md">API reference</a>.</li>
+      <li><a href="https://github.com/mlapin/libsdca">GitHub repository</a>: source and
+        <a href="https://github.com/mlapin/libsdca/blob/master/docs/README.md">documentation</a>, with a guide
+        for each interface.</li>
       <li>Packages: <a href="https://pypi.org/project/libsdca/">PyPI</a> and
         <a href="https://crates.io/crates/libsdca">crates.io</a>.</li>
       <li>Papers on the top-<i>k</i> losses: <a href="https://arxiv.org/abs/1511.06683">NeurIPS 2015</a>,
@@ -191,6 +220,12 @@ cargo add libsdca                           # Rust crate</pre>
   year         = {2026},
   howpublished = {Technical report, \url{https://mlapin.github.io/libsdca/report/}}
 }</pre>
+
+    <h2 id="ai-assistance">AI assistance</h2>
+    <p>libsdca was implemented with the help of AI coding agents. The losses and gradients are checked
+      against high-precision references (<a href="/libsdca/report/#verification">technical report</a>), and
+      <a href="https://github.com/mlapin/libsdca/blob/master/CONTRIBUTING.md#tests-and-checks">CONTRIBUTING.md</a>
+      describes the tests.</p>
   </div>
 
   <footer>MIT license. Page design from <a href="https://github.com/jonbarron/jonbarron.github.io">Jon Barron's website</a>.</footer>
