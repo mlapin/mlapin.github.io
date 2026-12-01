@@ -1,11 +1,11 @@
 # Links that are fine in a browser but reject automated checkers.
 # One regex per line, matched against the full URL.
+# DOI links need no entry: .lychee.toml checks them at the resolver, not at the publisher.
 
 # Saarland University repository (PhD thesis): returns 403 to bots
 ^https://publikationen\.sulb\.uni-saarland\.de/
 
-# ACM Digital Library (and DOIs that redirect to it): 403 from CI runners
-^https://doi\.org/10\.1145/
+# ACM Digital Library: 403 from CI runners
 ^https://dl\.acm\.org/
 
 # X / Twitter: 403 to unauthenticated requests
@@ -16,12 +16,6 @@
 
 # Semantic Scholar: answers automated requests with a 202 challenge
 ^https://www\.semanticscholar\.org/
-
-# Publisher DOIs that return 403 to CI runners (Oxford Academic, Wiley, SIAM, now publishers)
-^https://doi\.org/10\.1093/
-^https://doi\.org/10\.1111/
-^https://doi\.org/10\.1137/
-^https://doi\.org/10\.1561/
 
 # This site's own absolute URLs (canonical links): new pages are not live until this pull request
 # deploys them; the pages themselves are checked through their relative links

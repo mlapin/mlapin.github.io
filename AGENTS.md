@@ -33,7 +33,7 @@ before pushing:
 - `python3 .github/scripts/check_commit_messages.py --base origin/main --head HEAD`
 - `pre-commit run --all-files`
 - `npx html-validate "**/*.html"` (config: `.htmlvalidate.json`)
-- `lychee --root-dir "$PWD" "**/*.html"` (exclusions: `.lycheeignore`; only add a site
+- `lychee --config .lychee.toml --root-dir "$PWD" "**/*.html"` (exclusions: `.lycheeignore`; only add a site
   there when it blocks automated checkers, never to hide a genuinely dead link)
 
 ## Editing the site

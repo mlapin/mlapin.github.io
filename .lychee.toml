@@ -1,0 +1,7 @@
+# Settings of the link check, in addition to the arguments in .github/workflows/site.yml.
+# Exclusions are in .lycheeignore.
+
+# A DOI link redirects to its publisher, and many publishers refuse or stall automated
+# requests (403, or a timeout). Check each DOI at the resolver instead: the handle API of
+# doi.org answers 200 for a registered DOI and 404 for an unknown one, without a redirect.
+remap = ['^https://doi\.org/(10\..+)$ https://doi.org/api/handles/$1']
